@@ -1,0 +1,80 @@
+---
+- name: Configure web servers
+  hosts: webservers
+  become: true
+
+  tasks:
+    - name: Ensure application directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: "{{ app_dirs }}"
+      notify: dirs_changed
+
+    - name: Staging configuration
+      when: inventory_hostname in groups['staging']
+      block:
+        - name: Install packages for staging
+          ansible.builtin.apt:
+            name: "{{ item.name }}"
+            state: "{{ item.state }}"
+          loop: "{{ packages }}"
+          notify: packages_changed
+
+        - name: Write staging config
+          ansible.builtin.copy:
+            dest: /opt/app/config/env.conf
+            content: |
+              ENV=staging
+              PORT={{ environments.staging.app_port }}
+              DEBUG={{ environments.staging.debug }}
+          notify: config_changed
+
+    - name: Production configuration
+      when: inventory_hostname in groups['production']
+      block:
+        - name: Install packages for production
+          ansible.builtin.apt:
+            name: "{{ item.name }}"
+            state: "{{ item.state }}"
+          loop: "{{ packages }}"
+          notify: packages_changed
+
+        - name: Write production config
+          ansible.builtin.copy:
+            dest: /opt/app/config/env.conf
+            content: |
+              ENV=production
+              PORT={{ environments.production.app_port }}
+              DEBUG={{ environments.production.debug }}
+          notify: config_changed
+
+    - name: Ensure application users exist
+      ansible.builtin.user:
+        name: "{{ item.name }}"
+        shell: "{{ item.shell }}"
+        state: present
+      loop: "{{ app_users }}"
+      notify: users_changed
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+      listen: dirs_changed
+
+    - name: Update apt cache
+      ansible.builtin.apt:
+        update_cache: true
+      listen: packages_changed
+
+    - name: Restart app service
+      ansible.builtin.service:
+        name: ssh
+        state: restarted
+      listen: config_changed
+
+    - name: Apply user changes
+      ansible.builtin.command: echo "users changed"
+      listen: users_changed

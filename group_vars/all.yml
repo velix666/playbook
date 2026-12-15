@@ -1,0 +1,28 @@
+---
+app_dirs:
+  - /opt/app
+  - /opt/app/logs
+  - /opt/app/config
+  - /opt/app/data
+
+packages:
+  - name: curl
+    state: present
+  - name: git
+    state: present
+  - name: htop
+    state: present
+
+environments:
+  staging:
+    app_port: 8080
+    debug: true
+  production:
+    app_port: 80
+    debug: false
+
+app_users:
+  - name: deploy
+    shell: /bin/bash
+  - name: appuser
+    shell: /usr/sbin/nologin
